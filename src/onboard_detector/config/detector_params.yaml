@@ -1,0 +1,219 @@
+# ============================================================================
+# ROS2 动态障碍物检测器 - 完整参数配置文件
+# ============================================================================
+# 使用方法：
+# 1. 复制此文件: cp detector_params.yaml my_config.yaml
+# 2. 修改 my_config.yaml 中的参数（特别是相机内参和变换矩阵）
+# 3. 运行节点:
+#    方式1: ros2 run onboard_detector dynamic_detector_node --ros-args --params-file my_config.yaml
+#    方式2: ros2 launch onboard_detector detector_with_config.launch.py params_file:=my_config.yaml
+# ============================================================================
+
+/**:
+  ros__parameters:
+    # ========================================================================
+    # 🔴 必填参数 - 必须根据实际情况修改
+    # ========================================================================
+    
+    # -------------------- 定位模式 --------------------
+    # 0: 使用 pose (geometry_msgs/msg/PoseStamped)
+    # 1: 使用 odom (nav_msgs/msg/Odometry)
+    # 2: 使用 PX4 odom (px4_msgs/msg/VehicleOdometry)
+    onboard_detector/localization_mode: 2
+    
+    # -------------------- 话题配置 --------------------
+    # 深度图像话题名称（检查: ros2 topic list | grep depth）
+    onboard_detector/depth_image_topic: "/camera/depth/image_raw"
+    
+    # 对齐到彩色相机的深度图像话题（如果使用 YOLO 必填）
+    # 在仿真中，depth 和 color 是同一个物理位置，可以直接用 depth topic
+    onboard_detector/aligned_depth_image_topic: "/camera/depth/image_raw"
+    
+    # 激光雷达话题
+    onboard_detector/lidar_pointcloud_topic: "/livox/lidar"
+
+    # 位姿话题（当 localization_mode=0 时使用）
+    onboard_detector/pose_topic: "/CERLAB/quadcopter/pose"
+    
+    # 里程计话题（当 localization_mode=1 或 2 时使用）
+    # PX4 仿真默认话题
+    onboard_detector/odom_topic: "/fmu/out/vehicle_odometry"
+    
+    # -------------------- 相机内参 --------------------
+    # 🔴 重要！必须修改为实际相机参数
+    # 深度相机内参 [fx, fy, cx, cy]
+    # 来源: OakDToRos2.cc
+    onboard_detector/depth_intrinsics: [435.1, 435.1, 320.0, 240.0]
+    
+    # 彩色相机内参 [fx, fy, cx, cy]（如果使用 YOLO 必填）
+    # 来源: OakDToRos2.cc
+    onboard_detector/color_intrinsics: [1403.5, 1403.5, 960.0, 540.0]
+    
+    # -------------------- 变换矩阵 --------------------
+    # 🔴 重要！必须根据相机实际安装位置修改
+    # 机体坐标系到深度相机坐标系的变换矩阵（4x4 齐次变换矩阵，按行展开）
+    # 格式: [r11, r12, r13, tx, r21, r22, r23, ty, r31, r32, r33, tz, 0.0, 0.0, 0.0, 1.0]
+    # 
+    # 计算过程:
+    # 1. SDF Pose (Body -> Sensor): 0.13233, 0.0, 0.26078 (x, y, z)
+    # 2. Rotation (FLU -> Optical):
+    #    Cam Z (Forward) = Body X
+    #    Cam X (Right)   = Body -Y
+    #    Cam Y (Down)    = Body -Z
+    onboard_detector/body_to_camera: [0.0, 0.0, 1.0, 0.13233, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.26078, 0.0, 0.0, 0.0, 1.0]
+    
+    # 机体坐标系到彩色相机坐标系的变换矩阵（如果使用 YOLO 必填）
+    # OakD-Lite 两个传感器位置非常接近，这里假设重合
+    onboard_detector/body_to_camera_color: [0.0, 0.0, 1.0, 0.13233, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.26078, 0.0, 0.0, 0.0, 1.0]
+
+    # 机体坐标系到激光雷达坐标系的变换矩阵
+    # 计算过程:
+    # 1. SDF Pose (Body -> Mid360): 0.0, 0.0, 0.11 (0.08 base + 0.03 sensor)
+    # 2. Rotation: Identity (0 0 0)
+    onboard_detector/body_to_lidar: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.11, 0.0, 0.0, 0.0, 1.0]
+    
+    # -------------------- 图像尺寸 --------------------
+    # 深度图像尺寸（像素）
+    onboard_detector/image_cols: 640
+    onboard_detector/image_rows: 480
+    
+    # ========================================================================
+    # 🟡 重要参数 - 建议根据场景调整
+    # ========================================================================
+    
+    # -------------------- 深度图参数 --------------------
+    # 深度值比例因子（float32 → uint16 的转换系数）
+    # 代码先做 uint16 = float * scale，再做 depth = uint16 / scale
+    # 必须使用 1000.0，否则 float→uint16 截断会丢失小数精度
+    # 例如 scale=1.0 时 2.5m→uint16(2)→2.0m，偏差 0.5m！
+    # 使用 1000.0 时 2.5m→uint16(2500)→2.5m，精确到毫米
+    onboard_detector/depth_scale_factor: 1000.0
+    
+    # 有效深度范围（米）
+    onboard_detector/depth_min_value: 0.2
+    onboard_detector/depth_max_value: 19.1
+    
+    # 深度图边缘过滤宽度（像素）
+    onboard_detector/depth_filter_margin: 0
+    
+    # 深度图采样间隔（像素，用于加速，1=不跳过，ROS1原版使用2）
+    # 使用3可将投影点数从307200降到34133，大幅加速pipeline
+    onboard_detector/depth_skip_pixel: 3
+    
+    # -------------------- DBSCAN 聚类参数 --------------------
+    # 最小聚类点数（增加此值可减少误检）
+    onboard_detector/dbscan_min_points_cluster: 18
+    
+    # 搜索半径（米）
+    onboard_detector/dbscan_search_range_epsilon: 0.3
+    
+    # -------------------- LiDAR DBSCAN 参数 --------------------
+    onboard_detector/lidar_DBSCAN_min_points: 10
+    onboard_detector/lidar_DBSCAN_epsilon: 0.2
+    onboard_detector/downsample_threshold: 4000
+    onboard_detector/lidar_range: [5.0, 5.0, 3.0] # x, y, z
+
+    # -------------------- 边界框过滤参数 --------------------
+    # 最大目标尺寸 [x, y, z]（米），超过此尺寸的 bounding box 会被过滤掉
+    # 用于排除地面、墙壁等大面积聚类的误检
+    onboard_detector/max_object_size: [2.0, 2.0, 2.0]
+
+    # IOU 过滤阈值（0.0 - 1.0，用于合并重叠的检测框）
+    onboard_detector/filtering_BBox_IOU_threshold: 0.5
+    
+    # -------------------- YOLO 融合参数 --------------------
+    # YOLO 覆盖检测结果的距离阈值（米）
+    # 距离 < 此值: 优先使用深度检测（更准确）
+    # 距离 >= 此值: 优先使用 YOLO 检测（深度不可靠）
+    onboard_detector/yolo_overwrite_distance: 3.5
+    
+    # -------------------- 跟踪参数 --------------------
+    # 历史记录大小（帧数）
+    # onboard_detector/history_size: 5  <-- 移除这个旧配置
+    
+    # 时间间隔（秒）
+    onboard_detector/time_difference: 0.033
+    
+    # 数据关联相似度阈值（0.0 - 1.0）
+    onboard_detector/similarity_threshold: 0.9
+    
+    # -------------------- 动态分类参数 --------------------
+    # 速度阈值（米/秒，超过此值判定为动态）
+    # ROS1 原版为 0.2
+    onboard_detector/dynamic_velocity_threshold: 0.2
+    
+    # 投票阈值（0.0 - 1.0）
+    # ROS1 原版=0.8，但 STEP4.5 UV回退模式下点云噪声大，0.80几乎不可能持续达到
+    # 降低到0.50可以让大多数有明显运动的帧通过投票检查
+    onboard_detector/dynamic_voting_threshold: 0.50
+    
+    # 跳帧数（用于点云比较）
+    onboard_detector/frame_skip: 5
+    
+    # 最大跳过点比例
+    onboard_detector/maximum_skip_ratio: 0.5
+    
+    # 历史记录大小（帧数）
+    # 必须大于 forceDynaCheckRange_ + 1 (30 + 1 = 31)
+    onboard_detector/history_size: 35
+    
+    onboard_detector/frames_force_dynamic: 3
+    onboard_detector/frames_force_dynamic_check_range: 30
+    onboard_detector/dynamic_consistency_threshold: 3
+    
+    # ========================================================================
+    # 🟢 可选参数 - 通常使用默认值
+    # ========================================================================
+    
+    # -------------------- 射线投射参数 --------------------
+    onboard_detector/raycast_max_length: 5.0
+    
+    # -------------------- 体素滤波参数 --------------------
+    # skipPixel=3 时投影点数从307K降到34K，体素内点数相应减少
+    # 原值10太高导致 DBSCAN 聚类极其稀疏(仅24-64点)，DB框太小(x_width=0.10)，IOU无法匹配
+    onboard_detector/voxel_occupied_thresh: 4.0
+    
+    # -------------------- 地面高度 --------------------
+    onboard_detector/ground_height: 0.65
+    onboard_detector/roof_height: 2.0
+    
+    # -------------------- 边界框尺寸修正参数 --------------------
+    onboard_detector/fix_size_history_threshold: 10
+    onboard_detector/fix_size_dimension_threshold: 0.4
+    
+    # -------------------- 卡尔曼滤波参数 --------------------
+    # 协方差
+    onboard_detector/e_p: 0.5
+    
+    # 过程噪声
+    onboard_detector/e_q_pos: 0.5
+    onboard_detector/e_q_vel: 0.5
+    onboard_detector/e_q_acc: 0.5
+    
+    # 测量噪声
+    onboard_detector/e_r_pos: 0.5
+    onboard_detector/e_r_vel: 0.5
+    onboard_detector/e_r_acc: 0.5
+    
+    # 平均帧数
+    onboard_detector/kalman_filter_averaging_frames: 10
+
+# ============================================================================
+# 配置说明
+# ============================================================================
+# 1. 变换矩阵说明：
+#    - 变换矩阵描述从机体坐标系到相机坐标系的变换
+#    - 如果相机朝前，与机体坐标系方向一致，且位置重合，使用单位矩阵
+#    - 如果相机有旋转或平移，需要计算正确的变换矩阵
+#    - 坐标系定义：机体坐标系通常为 前-右-下（FRD）或 前-左-上（FLU）
+#
+# 2. 如何获取变换矩阵：
+#    - 方法1: 根据 CAD 图纸和安装位置手动计算
+#    - 方法2: 使用标定工具（如 hand-eye calibration）
+#    - 方法3: 测量相机相对于机体的位置和姿态角，然后转换为矩阵
+#
+# 3. 快速检查配置是否正确：
+#    - 运行节点，查看日志输出，参数值会被打印出来
+#    - 使用 RViz2 可视化检测结果，检查障碍物位置是否合理
+#    - 检查话题是否有数据: ros2 topic hz <topic_name>
+# ============================================================================
